@@ -1,8 +1,10 @@
 package br.puc.pokedex.controller;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,8 +17,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.puc.pokedex.exception.BadRequestException;
 import br.puc.pokedex.exception.ConflictException;
 import br.puc.pokedex.exception.NotFoundException;
+import br.puc.pokedex.model.PageResponse;
 import br.puc.pokedex.model.Pokemon;
 import br.puc.pokedex.model.Stats;
 import br.puc.pokedex.model.TypeRef;
@@ -27,8 +31,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -57,12 +64,83 @@ class PokemonControllerTest {
     // ---- GET ----
 
     @Test
-    void listaRetorna200() throws Exception {
-        when(service.findAll(null, null)).thenReturn(List.of(pikachu()));
+    void listaRetorna200ComAPagina() throws Exception {
+        when(service.search(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageResponse<>(List.of(pikachu()), 0, 20, 1, 1));
 
         mvc.perform(get("/api/pokemons"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Pikachu"));
+                .andExpect(jsonPath("$.content[0].name").value("Pikachu"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void listaSemParametrosUsaPaginaPadrao() throws Exception {
+        when(service.search(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+
+        mvc.perform(get("/api/pokemons")).andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(service).search(isNull(), isNull(), isNull(), pageable.capture());
+        assertEquals(0, pageable.getValue().getPageNumber());
+        assertEquals(20, pageable.getValue().getPageSize());
+        assertEquals(Sort.by("id"), pageable.getValue().getSort());
+    }
+
+    @Test
+    void listaRepassaPaginaOrdenacaoEFiltros() throws Exception {
+        when(service.search(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageResponse<>(List.of(), 1, 5, 0, 0));
+
+        mvc.perform(get("/api/pokemons")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .param("sort", "hp,desc")
+                        .param("name", "pika")
+                        .param("type", "Electric")
+                        .param("ids", "25,26"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(service).search(eq("pika"), eq("Electric"), eq(List.of(25, 26)), pageable.capture());
+        assertEquals(1, pageable.getValue().getPageNumber());
+        assertEquals(5, pageable.getValue().getPageSize());
+        assertEquals(Sort.by(Sort.Direction.DESC, "hp"), pageable.getValue().getSort());
+    }
+
+    @Test
+    void tamanhoDePaginaAcimaDoLimiteEReduzidoPara200() throws Exception {
+        when(service.search(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageResponse<>(List.of(), 0, 200, 0, 0));
+
+        mvc.perform(get("/api/pokemons").param("size", "1000")).andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(service).search(any(), any(), any(), pageable.capture());
+        assertEquals(200, pageable.getValue().getPageSize());
+    }
+
+    @Test
+    void ordenacaoInvalidaRetorna400() throws Exception {
+        when(service.search(any(), any(), any(), any(Pageable.class)))
+                .thenThrow(new BadRequestException("Não é possível ordenar por 'foo'"));
+
+        mvc.perform(get("/api/pokemons").param("sort", "foo"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Não é possível ordenar por 'foo'"));
+    }
+
+    @Test
+    void idsComValorNaoNumericoRetorna400() throws Exception {
+        mvc.perform(get("/api/pokemons").param("ids", "1,x"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("ids")));
+
+        verifyNoInteractions(service);
     }
 
     @Test
