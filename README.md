@@ -1,5 +1,7 @@
 # 📓 Caderno de Campo — Pokédex Full Stack (React + Spring Boot + MongoDB)
 
+[![Testes do backend](https://github.com/Phijey/pokedex/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/Phijey/pokedex/actions/workflows/backend-tests.yml)
+
 **Integrantes do Grupo:**
 - Pedro José Camilo
 - Cairo Rezende
@@ -168,7 +170,22 @@ $env:MONGODB_URI = "mongodb+srv://<usuario>:<senha>@<cluster>.mongodb.net/pokede
 
 Teste rapidamente: abra `http://localhost:8080/api/pokemons/25` no navegador (ou use Postman/Insomnia).
 
-Para rodar os testes: `./mvnw test`.
+### 🧪 Testes automatizados do backend
+
+```bash
+cd backend
+./mvnw test        # Windows: .\mvnw.cmd test
+```
+
+Os testes **não precisam de MongoDB**: o banco é substituído por mocks.
+
+| Classe | Tipo | O que cobre |
+| --- | --- | --- |
+| `PokemonServiceTest` | unitário (JUnit 5 + Mockito) | busca por id, cadastro (id informado, próximo id livre, `ConflictException` para id repetido), atualização e remoção, incluindo os casos de `NotFoundException` |
+| `PokemonControllerTest` | `@WebMvcTest` (MockMvc) | status `200`, `201` + `Location`, `204`, `400`, `404` e `409` das rotas de Pokémon e a validação do corpo (nome, atributos entre 1 e 255, `stats`/`types` obrigatórios) |
+| `SeedDataTest` | unitário | integridade dos JSONs de seed (18 tipos, 151 Pokémon, 12 treinadores) |
+
+A cada `push` ou pull request que altere o `backend/`, o GitHub Actions roda `./mvnw test` com Java 21 (`.github/workflows/backend-tests.yml`) e guarda os relatórios do Surefire como artefato.
 
 ### 3. Iniciar o frontend (porta 5173)
 
@@ -228,6 +245,8 @@ Se não houver internet, as imagens dos Pokémon são substituídas por uma ilus
 
 ```text
 pokedex/
+├── .github/workflows/
+│   └── backend-tests.yml             # CI: roda os testes do backend no GitHub Actions
 ├── backend/                          # API REST (Spring Boot + MongoDB)
 │   ├── pom.xml
 │   ├── mvnw / mvnw.cmd               # Maven Wrapper
@@ -245,7 +264,7 @@ pokedex/
 │       ├── main/resources/
 │       │   ├── application.properties
 │       │   └── seed/                 # types.json, pokemons.json, trainers.json
-│       └── test/                     # testes dos dados de seed
+│       └── test/                     # testes do service, do controller e dos dados de seed
 ├── frontend/                         # React + Vite
 │   ├── public/
 │   │   └── favicon.svg
