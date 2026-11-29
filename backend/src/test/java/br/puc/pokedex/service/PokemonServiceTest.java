@@ -3,11 +3,14 @@ package br.puc.pokedex.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import br.puc.pokedex.exception.BadRequestException;
 import br.puc.pokedex.exception.ConflictException;
 import br.puc.pokedex.exception.NotFoundException;
 import br.puc.pokedex.model.Pokemon;
@@ -22,12 +25,18 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.MongoTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class PokemonServiceTest {
 
     @Mock
     private PokemonRepository repository;
+
+    @Mock
+    private MongoTemplate mongo;
 
     @InjectMocks
     private PokemonService service;
@@ -144,5 +153,42 @@ class PokemonServiceTest {
 
         assertThrows(NotFoundException.class, () -> service.delete(999));
         verify(repository, never()).deleteById(any());
+    }
+
+    // ---- ordenação da busca paginada ----
+
+    @Test
+    void ordenacaoPorAtributoApontaParaOCampoDeStatsEDesempataPeloNumero() {
+        Sort sort = PokemonService.toMongoSort(Sort.by(Sort.Direction.DESC, "hp"));
+
+        assertEquals(Sort.by(Sort.Order.desc("stats.hp"), Sort.Order.desc("_id")), sort);
+    }
+
+    @Test
+    void ordenacaoPorNumeroNaoDuplicaODesempate() {
+        assertEquals(Sort.by(Sort.Order.asc("_id")), PokemonService.toMongoSort(Sort.by("id")));
+    }
+
+    @Test
+    void semOrdenacaoUsaONumeroCrescente() {
+        assertEquals(Sort.by(Sort.Order.asc("_id")), PokemonService.toMongoSort(Sort.unsorted()));
+    }
+
+    @Test
+    void todosOsCamposDeOrdenacaoDoFrontSaoAceitos() {
+        for (String campo : List.of("id", "name", "hp", "attack", "defense", "specialAttack", "specialDefense", "speed", "total")) {
+            PokemonService.toMongoSort(Sort.by(campo));
+        }
+    }
+
+    @Test
+    void ordenacaoPorCampoDesconhecidoLancaBadRequestSemConsultarOBanco() {
+        PageRequest pageable = PageRequest.of(0, 20, Sort.by("stats.hp"));
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.search(null, null, null, pageable));
+
+        assertTrue(ex.getMessage().contains("'stats.hp'"));
+        verifyNoInteractions(mongo);
     }
 }
