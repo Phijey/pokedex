@@ -40,6 +40,13 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- MongoDB embutido para os testes de integração da busca paginada (não precisa de banco instalado) -->
+        <dependency>
+            <groupId>de.flapdoodle.embed</groupId>
+            <artifactId>de.flapdoodle.embed.mongo.spring3x</artifactId>
+            <version>4.33.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

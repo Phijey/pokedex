@@ -28,6 +28,12 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # binário do MongoDB embutido usado pelos testes de integração (evita baixar a cada execução)
+      - uses: actions/cache@v4
+        with:
+          path: ~/.embedmongo
+          key: embedmongo-${{ runner.os }}-${{ hashFiles('backend/pom.xml') }}
+
       - name: Rodar os testes
         run: ./mvnw -B test
 

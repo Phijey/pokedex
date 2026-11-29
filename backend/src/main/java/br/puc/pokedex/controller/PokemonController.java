@@ -1,10 +1,13 @@
 package br.puc.pokedex.controller;
 
+import br.puc.pokedex.model.PageResponse;
 import br.puc.pokedex.model.Pokemon;
 import br.puc.pokedex.service.PokemonService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,10 +29,16 @@ public class PokemonController {
         this.service = service;
     }
 
+    /**
+     * Lista paginada: {@code ?page=0&size=20&sort=hp,desc}. Filtros opcionais: {@code name}
+     * (nome ou número), {@code type} e {@code ids} (ex.: {@code ids=1,4,7}).
+     */
     @GetMapping
-    public List<Pokemon> list(@RequestParam(required = false) String name,
-                              @RequestParam(required = false) String type) {
-        return service.findAll(name, type);
+    public PageResponse<Pokemon> list(@RequestParam(required = false) String name,
+                                      @RequestParam(required = false) String type,
+                                      @RequestParam(required = false) List<Integer> ids,
+                                      @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+        return service.search(name, type, ids, pageable);
     }
 
     @GetMapping("/{id}")

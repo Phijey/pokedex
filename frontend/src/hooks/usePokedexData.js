@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   createPokemon,
   deletePokemon,
-  getPokemons,
+  getAllPokemons,
   getTrainers,
   getTypes,
   updatePokemon,
@@ -17,7 +17,7 @@ export function usePokedexData() {
 
   const load = useCallback(async () => {
     try {
-      const [pokemon, types, trainers] = await Promise.all([getPokemons(), getTypes(), getTrainers()])
+      const [pokemon, types, trainers] = await Promise.all([getAllPokemons(), getTypes(), getTrainers()])
       setData({ pokemon, types, trainers })
       setStatus('ready')
     } catch (err) {

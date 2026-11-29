@@ -20,7 +20,7 @@ Em vez da clássica Pokédex vermelha, a interface foi pensada como o **caderno 
 ## ✨ Funcionalidades
 
 ### Obrigatórias
-- 🐾 **Listagem** dos 151 Pokémon vindos da API (MongoDB), com número, nome, tipos e os seis atributos (HP, Ataque, Defesa, Ataque Especial, Defesa Especial e Velocidade).
+- 🐾 **Listagem** dos 151 Pokémon vindos da API (MongoDB), com número, nome, tipos e os seis atributos (HP, Ataque, Defesa, Ataque Especial, Defesa Especial e Velocidade). A lista chega em **páginas de 20**, com o botão **“Carregar mais”**.
 - 🔎 **Pesquisa em tempo real** por nome (`bulba`) ou número (`25`, `#025`, `nº 25`).
 - 🧬 **Filtro por tipo** gerado a partir dos tipos presentes nos dados (inclui “Sem tipo”, usado pelo Mew).
 - 📄 **Detalhes em modal** (caderno aberto) com gráfico radar dos atributos, barras, total, treinadores que possuem o Pokémon e navegação anterior/próximo (também pelas setas do teclado; `Esc` fecha).
@@ -30,8 +30,8 @@ Em vez da clássica Pokédex vermelha, a interface foi pensada como o **caderno 
 
 ### Desafios opcionais implementados
 - ⭐ **Favoritos** salvos no `localStorage`, com filtro “somente favoritos”.
-- 📊 **Ordenação** por número, nome, cada atributo ou total — crescente ou decrescente.
-- 🎲 **Pokémon aleatório** (sorteado dentre os que estão sendo exibidos).
+- 📊 **Ordenação** por número, nome, cada atributo ou total — crescente ou decrescente (feita pela API).
+- 🎲 **Pokémon aleatório** (sorteado dentre todos os que atendem à pesquisa e aos filtros).
 - ⚔️ **Comparação** entre dois Pokémon com radar sobreposto e tabela destacando quem vence cada atributo.
 - 🌙 **Tema claro/escuro** salvo no navegador.
 - 🌐 **API externa (PokéAPI)** para complementar os detalhes com altura, peso, categoria e descrição.
@@ -73,7 +73,7 @@ Spring Boot REST API   (backend/)
 
 - **MongoDB**: coleções `pokemons`, `types` e `trainers`. Os dados do script SQL da atividade foram convertidos para o modelo de documentos (`backend/src/main/resources/seed/*.json`) e são carregados automaticamente na primeira execução, quando as coleções estão vazias.
 - **Spring Boot**: camadas `controller` → `service` → `repository` → `model`, com validação, tratamento de erros (`400`, `404`, `409`) e CORS configurável.
-- **React + Vite**: mesma interface da Atividade 03, agora buscando tudo da API (`src/api/pokedexApi.js` + hook `usePokedexData`), com tela de carregamento/erro e formulário de cadastro/edição.
+- **React + Vite**: mesma interface da Atividade 03, agora buscando tudo da API (`src/api/pokedexApi.js`), com tela de carregamento/erro e formulário de cadastro/edição. A aba Espécimes pede à API só a página que vai exibir (hook `usePokemonPages`); treinadores, mapa, equipe, evoluções e comparação usam o catálogo completo (hook `usePokedexData`).
 
 ### Modelo dos documentos
 
@@ -99,7 +99,7 @@ O `_id` é o próprio número da Pokédex, então a URL de um Pokémon é simple
 
 | Método | Endpoint | Descrição |
 | --- | --- | --- |
-| `GET` | `/api/pokemons` | Lista todos os Pokémon (filtros opcionais: `?name=pika`, `?type=Fire`) |
+| `GET` | `/api/pokemons` | Lista os Pokémon **paginados** (veja abaixo) |
 | `GET` | `/api/pokemons/{id}` | Busca um Pokémon pelo ID |
 | `POST` | `/api/pokemons` | Cadastra um Pokémon (sem `id` no corpo, usa o próximo número livre) |
 | `PUT` | `/api/pokemons/{id}` | Atualiza um Pokémon |
@@ -107,6 +107,35 @@ O `_id` é o próprio número da Pokédex, então a URL de um Pokémon é simple
 | `GET` | `/api/types` | Lista os tipos |
 | `GET` | `/api/trainers` | Lista os treinadores (filtros opcionais: `?name=ash`, `?pokemonId=25`) |
 | `GET` | `/api/trainers/{id}` | Busca um treinador pelo ID |
+
+#### 📄 Paginação, ordenação e filtros de `GET /api/pokemons`
+
+```text
+GET /api/pokemons?page=0&size=20&sort=hp,desc&name=pika&type=Electric&ids=25,26
+```
+
+| Parâmetro | Padrão | Descrição |
+| --- | --- | --- |
+| `page` | `0` | Página, começando em 0 |
+| `size` | `20` | Itens por página (máximo `200`; valores maiores são reduzidos para 200) |
+| `sort` | `id,asc` | `id`, `name`, `hp`, `attack`, `defense`, `specialAttack`, `specialDefense`, `speed` ou `total` (soma dos atributos), seguido de `,asc` ou `,desc`. Empates são decididos pelo número. Outro campo responde `400` |
+| `name` | — | Parte do nome (sem diferenciar maiúsculas) ou número: `25` e `#025` encontram o Pikachu; `1` encontra 1, 10–19 e 100–151 |
+| `type` | — | Nome do tipo (ex.: `Fire`); `Typeless` lista os Pokémon sem tipo |
+| `ids` | — | Restringe a estes números (o frontend usa para os filtros de favoritos e anotações) |
+
+Resposta:
+
+```json
+{
+  "content": [{ "id": 150, "name": "Mewtwo", "stats": { "...": "..." }, "types": [] }],
+  "page": 0,
+  "size": 20,
+  "totalElements": 151,
+  "totalPages": 8
+}
+```
+
+No frontend, a aba **Espécimes** busca 20 por vez e mostra o botão **“Carregar mais”** até o fim da lista. Mudar a pesquisa, o tipo, a ordenação ou os filtros recomeça da primeira página.
 
 Exemplo de corpo para `POST /api/pokemons`:
 
@@ -177,12 +206,13 @@ cd backend
 ./mvnw test        # Windows: .\mvnw.cmd test
 ```
 
-Os testes **não precisam de MongoDB**: o banco é substituído por mocks.
+Os testes **não precisam de um MongoDB instalado**: os unitários usam mocks e o de integração sobe um MongoDB embutido ([flapdoodle](https://github.com/flapdoodle-oss/de.flapdoodle.embed.mongo.spring)). Na primeira execução o binário do MongoDB é baixado para `~/.embedmongo`, o que pode levar alguns minutos; depois fica em cache.
 
 | Classe | Tipo | O que cobre |
 | --- | --- | --- |
-| `PokemonServiceTest` | unitário (JUnit 5 + Mockito) | busca por id, cadastro (id informado, próximo id livre, `ConflictException` para id repetido), atualização e remoção, incluindo os casos de `NotFoundException` |
-| `PokemonControllerTest` | `@WebMvcTest` (MockMvc) | status `200`, `201` + `Location`, `204`, `400`, `404` e `409` das rotas de Pokémon e a validação do corpo (nome, atributos entre 1 e 255, `stats`/`types` obrigatórios) |
+| `PokemonServiceTest` | unitário (JUnit 5 + Mockito) | busca por id, cadastro (id informado, próximo id livre, `ConflictException` para id repetido), atualização e remoção, incluindo os casos de `NotFoundException`, e o mapeamento dos campos de ordenação |
+| `PokemonControllerTest` | `@WebMvcTest` (MockMvc) | status `200`, `201` + `Location`, `204`, `400`, `404` e `409` das rotas de Pokémon, a validação do corpo (nome, atributos entre 1 e 255, `stats`/`types` obrigatórios) e os parâmetros de paginação (padrão, limite de 200, `sort` e `ids` inválidos) |
+| `PokemonSearchIntegrationTest` | integração (`@DataMongoTest` + MongoDB embutido) | a busca paginada com os 151 Pokémon do seed: páginas, as 16 ordenações, busca por nome e número, tipo, `Typeless`, `ids` e filtros combinados |
 | `SeedDataTest` | unitário | integridade dos JSONs de seed (18 tipos, 151 Pokémon, 12 treinadores) |
 
 A cada `push` ou pull request que altere o `backend/`, o GitHub Actions roda `./mvnw test` com Java 21 (`.github/workflows/backend-tests.yml`) e guarda os relatórios do Surefire como artefato.
@@ -257,14 +287,14 @@ pokedex/
 │       │   ├── controller/           # PokemonController, TypeController, TrainerController
 │       │   ├── service/              # PokemonService (regras de negócio)
 │       │   ├── repository/           # interfaces Spring Data MongoDB
-│       │   ├── model/                # Pokemon, Stats, TypeRef, PokemonType, Trainer
-│       │   ├── exception/            # 404/409/400 em formato JSON
+│       │   ├── model/                # Pokemon, Stats, TypeRef, PokemonType, Trainer, PageResponse
+│       │   ├── exception/            # 400/404/409 em formato JSON
 │       │   ├── config/               # CORS
 │       │   └── seed/                 # DataSeeder: popula o MongoDB na primeira execução
 │       ├── main/resources/
 │       │   ├── application.properties
 │       │   └── seed/                 # types.json, pokemons.json, trainers.json
-│       └── test/                     # testes do service, do controller e dos dados de seed
+│       └── test/                     # testes do service, do controller, da busca paginada e do seed
 ├── frontend/                         # React + Vite
 │   ├── public/
 │   │   └── favicon.svg
@@ -303,7 +333,8 @@ pokedex/
 │   │   │   ├── evolutions.js         # famílias evolutivas dos 151 Pokémon de Kanto
 │   │   │   └── kantoMap.js           # cidades, rotas e locais dos treinadores
 │   │   ├── hooks/
-│   │   │   ├── usePokedexData.js     # carrega e altera os dados via API
+│   │   │   ├── usePokedexData.js     # carrega o catálogo e altera os dados via API
+│   │   │   ├── usePokemonPages.js    # lista paginada da aba Espécimes ("carregar mais")
 │   │   │   ├── useLocalStorage.js    # useState persistido
 │   │   │   ├── useFavorites.js
 │   │   │   ├── useNotes.js           # anotações pessoais
@@ -311,7 +342,7 @@ pokedex/
 │   │   │   ├── useTheme.js
 │   │   │   └── usePokemonExtra.js    # busca na PokéAPI com useEffect
 │   │   ├── utils/
-│   │   │   ├── filters.js            # pesquisa, filtro e ordenação
+│   │   │   ├── filters.js            # prepara o texto da pesquisa enviado à API
 │   │   │   ├── stats.js              # atributos, total e formatação do número
 │   │   │   ├── trainerImage.js       # fotos dos treinadores (Pokémon Showdown)
 │   │   │   ├── trainers.js           # agrupamento da equipe de cada treinador

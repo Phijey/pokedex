@@ -34,3 +34,34 @@
     gap: 1rem 0.8rem;
   }
 }
+
+/* Enquanto a lista é recarregada (novo filtro ou ordenação), as fichas atuais ficam esmaecidas */
+.specimen-grid--refreshing {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.load-more {
+  display: grid;
+  justify-items: center;
+  margin: 2.25rem 0 1rem;
+}
+
+.load-more__end {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 1.35rem;
+  color: var(--ink-soft);
+}
+
+.load-more__error {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.load-more__error p {
+  margin: 0;
+}

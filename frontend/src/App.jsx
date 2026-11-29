@@ -19,7 +19,8 @@ import { useFavorites } from './hooks/useFavorites'
 import { useTheme } from './hooks/useTheme'
 import { useNotes } from './hooks/useNotes'
 import { useTeam } from './hooks/useTeam'
-import { matchesQuery, matchesType, sortPokemons } from './utils/filters'
+import { usePokemonPages } from './hooks/usePokemonPages'
+import { toSearchTerm } from './utils/filters'
 import './css/App.css'
 
 function PokedexApp({ data, onCreate, onUpdate, onDelete }) {
@@ -69,17 +70,25 @@ function PokedexApp({ data, onCreate, onUpdate, onDelete }) {
     [teamIds.length],
   )
 
-  // Estado derivado: lista filtrada e ordenada a partir dos filtros atuais
-  const visible = useMemo(() => {
-    const filtered = data.pokemon.filter(
-      (p) =>
-        matchesQuery(p, query) &&
-        matchesType(p, selectedType) &&
-        (!onlyFavorites || favorites.includes(p.id)) &&
-        (!onlyWithNotes || Boolean(notes[p.id])),
-    )
-    return sortPokemons(filtered, sortBy, direction)
-  }, [query, selectedType, onlyFavorites, onlyWithNotes, favorites, notes, sortBy, direction])
+  // Favoritos e anotações ficam no navegador: viram uma lista de números enviada à API
+  const restrictIds = useMemo(() => {
+    if (!onlyFavorites && !onlyWithNotes) return null
+    const withNotes = Object.keys(notes).filter((id) => notes[id]).map(Number)
+    if (onlyFavorites && onlyWithNotes) return favorites.filter((id) => withNotes.includes(id))
+    return onlyFavorites ? favorites : withNotes
+  }, [onlyFavorites, onlyWithNotes, favorites, notes])
+
+  // Lista exibida: filtrada, ordenada e paginada pela API ("carregar mais").
+  // `data.pokemon` só muda após cadastro/edição/exclusão, o que recarrega as páginas abertas.
+  const pages = usePokemonPages({
+    query: toSearchTerm(query),
+    type: selectedType,
+    sortBy,
+    direction,
+    ids: restrictIds,
+    version: data.pokemon,
+  })
+  const visible = pages.items
 
   const selected = pokemonById.get(selectedId)
   const owners = selected ? getOwners(selected.id) : []
@@ -124,10 +133,19 @@ function PokedexApp({ data, onCreate, onUpdate, onDelete }) {
     setOnlyWithNotes(false)
   }
 
-  function openRandom() {
-    const pool = visible.length > 0 ? visible : data.pokemon
-    const random = pool[Math.floor(Math.random() * pool.length)]
-    setSelectedId(random.id)
+  // Sorteia entre todos os Pokémon que atendem aos filtros, inclusive os ainda não carregados
+  async function openRandom() {
+    let random = null
+    try {
+      random = await pages.pickRandom()
+    } catch {
+      // sem resposta da API: sorteia entre os que já estão na tela
+    }
+    if (!random) {
+      const pool = visible.length > 0 ? visible : data.pokemon
+      random = pool[Math.floor(Math.random() * pool.length)]
+    }
+    if (random) setSelectedId(random.id)
   }
 
   function toggleCompare(id) {
@@ -213,11 +231,24 @@ function PokedexApp({ data, onCreate, onUpdate, onDelete }) {
           </div>
           <TypeFilter types={availableTypes} selected={selectedType} onSelect={setSelectedType} />
 
-          <p className="result-count">
-            Exibindo <strong>{visible.length}</strong> de {data.pokemon.length} espécimes
+          <p className="result-count" aria-live="polite">
+            {pages.status === 'loading' && visible.length === 0 ? (
+              'Folheando o caderno…'
+            ) : (
+              <>
+                Exibindo <strong>{visible.length}</strong> de {pages.total}{' '}
+                {pages.total === data.pokemon.length ? 'espécimes' : `encontrados (${data.pokemon.length} no caderno)`}
+              </>
+            )}
           </p>
           <PokemonList
             pokemons={visible}
+            status={pages.status}
+            error={pages.error}
+            hasMore={pages.hasMore}
+            remaining={pages.total - visible.length}
+            onLoadMore={pages.loadMore}
+            onRetry={pages.retry}
             onSelect={setSelectedId}
             favorites={favorites}
             onToggleFavorite={toggleFavorite}
